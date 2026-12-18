@@ -6,7 +6,7 @@
 
 将本目录（含隐藏的 `.github/workflows/unsigned.yml`）推送到私有仓库的 main 分支。打开 Actions → Build StarCard unsigned IPA，选择成功的运行记录，在 Artifacts 下载并解压 StarCard-3.2.1-unsigned。构建产物保留 14 天，也可以用 Run workflow 再次生成。私有仓库使用 GitHub 的 macOS 构建额度。
 
-在装有 Xcode 16 或更高版本及 iOS SDK 的 Mac 上，也可以进入 StarCard 子目录后运行 `bash build-ipa.sh`，输出为 `dist/StarCard-3.2.1-12-unsigned.ipa`。
+在装有 Xcode 16 或更高版本及 iOS SDK 的 Mac 上，也可以进入 StarCard 子目录后运行 `bash build-ipa.sh`，输出为 `dist/StarCard-3.2.1-13-unsigned.ipa`。
 
 脚本使用 Xcode 的 Swift 编译器编译 arm64 真机版本，保留 app.starcard.localpicker 和照片添加权限。IPA 从 StarCard/Assets.xcassets 编译浅色和深色相机图标，并校验 iPhone 和 iPad 的图标配置。安装前需自行签名。
 
