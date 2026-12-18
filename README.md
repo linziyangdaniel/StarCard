@@ -8,6 +8,6 @@
 
 在装有 Xcode 16 或更高版本及 iOS SDK 的 Mac 上，也可以进入 StarCard 子目录后运行 `bash build-ipa.sh`，输出为 `dist/StarCard-3.2.1-unsigned.ipa`。
 
-脚本使用 Xcode 的 Swift 编译器编译 arm64 真机版本，保留 app.starcard.localpicker 和照片添加权限。原工程只指定了 Playgrounds 占位图标，命令行构建不包含自定义图标。安装前需自行签名。
+脚本使用 Xcode 的 Swift 编译器编译 arm64 真机版本，保留 app.starcard.localpicker 和照片添加权限。IPA 从 StarCard/Assets.xcassets 编译蓝底白叶图标，并校验 iPhone 和 iPad 的图标配置。安装前需自行签名。
 
 **请先用样片测试。** 评分和同步会直接改写所选目录中的原文件，可能同时改写配对的 RAW 和 JPG，没有自动备份或撤销功能。

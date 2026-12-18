@@ -8,7 +8,7 @@ trap 'rm -rf "$work"' EXIT
 app="$work/Payload/StarCard.app"
 mkdir -p "$app"
 
-# This Playgrounds app has no external packages or bundled resources.
+# Compile the app sources separately from the Playgrounds package manifest.
 sources=()
 for src in StarCard.swiftpm/*.swift; do
   if [[ "$src" != */Package.swift ]]; then sources+=("$src"); fi
@@ -20,7 +20,14 @@ xcrun --sdk iphoneos swiftc -sdk "$sdk" -target arm64-apple-ios17.0 \
   -module-name AppModule \
   "${sources[@]}" -o "$app/StarCard"
 
-python3 - "$app/Info.plist" <<'PY'
+# Direct swiftc builds do not process the Playgrounds placeholder icon.
+xcrun --sdk iphoneos actool "$PWD/Assets.xcassets" \
+  --platform iphoneos --minimum-deployment-target 17.0 \
+  --target-device iphone --target-device ipad --app-icon AppIcon \
+  --output-partial-info-plist "$work/icons.plist" --compile "$app"
+test -s "$app/Assets.car"
+
+python3 - "$app/Info.plist" "$work/icons.plist" <<'PY'
 import plistlib, sys
 from pathlib import Path
 src = Path('StarCard.swiftpm')
@@ -29,7 +36,7 @@ orient = ['UIInterfaceOrientation' + x for x in ('Portrait','LandscapeLeft','Lan
 info.update({
     'CFBundleExecutable':'StarCard', 'CFBundleName':'StarCard',
     'CFBundleIdentifier':'app.starcard.localpicker',
-    'CFBundleShortVersionString':'3.2.1', 'CFBundleVersion':'9',
+    'CFBundleShortVersionString':'3.2.1', 'CFBundleVersion':'10',
     'CFBundleInfoDictionaryVersion':'6.0', 'CFBundlePackageType':'APPL',
     'CFBundleDevelopmentRegion':'zh_CN', 'CFBundleSupportedPlatforms':['iPhoneOS'],
     'MinimumOSVersion':'17.0', 'LSRequiresIPhoneOS':True, 'UIDeviceFamily':[1,2],
@@ -37,7 +44,16 @@ info.update({
     'UISupportedInterfaceOrientations~ipad':orient+['UIInterfaceOrientationPortraitUpsideDown'],
     'UILaunchScreen':{}, 'UIApplicationSceneManifest':{'UIApplicationSupportsMultipleScenes':True}
 })
-Path(sys.argv[1]).write_bytes(plistlib.dumps(info, fmt=plistlib.FMT_BINARY))
+target = Path(sys.argv[1])
+info.update(plistlib.loads(Path(sys.argv[2]).read_bytes()))
+for key in ('CFBundleIcons', 'CFBundleIcons~ipad'):
+    icon = info[key]['CFBundlePrimaryIcon']
+    if icon.get('CFBundleIconName') != 'AppIcon' or not icon.get('CFBundleIconFiles'):
+        raise SystemExit(f'Missing primary icon in {key}')
+    for name in icon['CFBundleIconFiles']:
+        if not any(target.parent.glob(name + '*.png')):
+            raise SystemExit(f'Missing icon file for {name}')
+target.write_bytes(plistlib.dumps(info, fmt=plistlib.FMT_BINARY))
 PY
 plutil -lint "$app/Info.plist"
 test -x "$app/StarCard"
