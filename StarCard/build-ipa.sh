@@ -38,8 +38,10 @@ info = plistlib.loads((src / 'Privacy.plist').read_bytes())
 orient = ['UIInterfaceOrientation' + x for x in ('Portrait','LandscapeLeft','LandscapeRight')]
 info.update({
     'CFBundleExecutable':'StarCard', 'CFBundleName':'StarCard',
+    'CFBundleDisplayName':'StarCard', 'CFBundleSignature':'????',
+    'DTPlatformName':'iphoneos', 'UIRequiredDeviceCapabilities':['arm64'],
     'CFBundleIdentifier':'app.starcard.localpicker',
-    'CFBundleShortVersionString':'3.2.1', 'CFBundleVersion':'14',
+    'CFBundleShortVersionString':'3.2.1', 'CFBundleVersion':'15',
     'CFBundleInfoDictionaryVersion':'6.0', 'CFBundlePackageType':'APPL',
     'CFBundleDevelopmentRegion':'zh_CN', 'CFBundleSupportedPlatforms':['iPhoneOS'],
     'MinimumOSVersion':'17.0', 'LSRequiresIPhoneOS':True, 'UIDeviceFamily':[1,2],
@@ -56,8 +58,9 @@ for key in ('CFBundleIcons', 'CFBundleIcons~ipad'):
     for name in icon['CFBundleIconFiles']:
         if not any(target.parent.glob(name + '*.png')):
             raise SystemExit(f'Missing icon file for {name}')
-target.write_bytes(plistlib.dumps(info, fmt=plistlib.FMT_BINARY))
+target.write_bytes(plistlib.dumps(info, fmt=plistlib.FMT_XML))
 PY
+printf 'APPL????' > "$app/PkgInfo"
 plutil -lint "$app/Info.plist"
 test -x "$app/StarCard"
 xcrun lipo "$app/StarCard" -verify_arch arm64
@@ -69,7 +72,21 @@ xcrun otool -l "$app/StarCard" > "$work/commands"
 if grep -q LC_CODE_SIGNATURE "$work/commands"; then exit 1; fi
 test ! -e "$app/_CodeSignature"
 test ! -e "$app/embedded.mobileprovision"
-ipa=StarCard-3.2.1-14-unsigned.ipa
-(cd "$work" && zip -qr "$ipa" Payload && unzip -t "$ipa")
+ipa=StarCard.ipa
+# Keep the manifest first, with plain paths and no extra ZIP attributes.
+(
+  cd "$work"
+  zip -X -0 -q "$ipa" Payload/StarCard.app/Info.plist
+  zip -X -0 -q -r "$ipa" Payload -x Payload/StarCard.app/Info.plist
+  unzip -t "$ipa"
+
+  # Only sign a disposable copy extracted from the finished IPA.
+  unzip -q "$ipa" -d check
+  copy="check/Payload/StarCard.app"
+  test -x "$copy/StarCard"
+  cmp "$app/StarCard" "$copy/StarCard"
+  codesign --force --sign - --timestamp=none "$copy"
+  codesign --verify --strict --verbose=2 "$copy"
+)
 mv "$work/$ipa" "$out/$ipa"
 shasum -a 256 "$out/$ipa"
