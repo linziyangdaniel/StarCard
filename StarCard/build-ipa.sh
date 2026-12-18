@@ -36,7 +36,7 @@ orient = ['UIInterfaceOrientation' + x for x in ('Portrait','LandscapeLeft','Lan
 info.update({
     'CFBundleExecutable':'StarCard', 'CFBundleName':'StarCard',
     'CFBundleIdentifier':'app.starcard.localpicker',
-    'CFBundleShortVersionString':'3.2.1', 'CFBundleVersion':'10',
+    'CFBundleShortVersionString':'3.2.1', 'CFBundleVersion':'11',
     'CFBundleInfoDictionaryVersion':'6.0', 'CFBundlePackageType':'APPL',
     'CFBundleDevelopmentRegion':'zh_CN', 'CFBundleSupportedPlatforms':['iPhoneOS'],
     'MinimumOSVersion':'17.0', 'LSRequiresIPhoneOS':True, 'UIDeviceFamily':[1,2],
@@ -66,7 +66,7 @@ xcrun otool -l "$app/StarCard" > "$work/commands"
 if grep -q LC_CODE_SIGNATURE "$work/commands"; then exit 1; fi
 test ! -e "$app/_CodeSignature"
 test ! -e "$app/embedded.mobileprovision"
-ipa=StarCard-3.2.1-unsigned.ipa
+ipa=StarCard-3.2.1-11-unsigned.ipa
 (cd "$work" && zip -qr "$ipa" Payload && unzip -t "$ipa")
 mv "$work/$ipa" "$out/$ipa"
 shasum -a 256 "$out/$ipa"
