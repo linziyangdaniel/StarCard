@@ -4,7 +4,7 @@
 
 ## 生成未签名 IPA
 
-将本目录（含隐藏的 `.github/workflows/unsigned.yml`）推送到私有仓库的 main 分支。打开 Actions → Build StarCard unsigned IPA，选择成功的运行记录，在 Artifacts 下载并解压 StarCard-3.2.1-unsigned。构建产物保留 14 天，也可以用 Run workflow 再次生成。私有仓库使用 GitHub 的 macOS 构建额度。
+将本目录（含隐藏的 `.github/workflows/unsigned.yml`）推送到私有仓库的 main 分支。打开 Actions → Build StarCard unsigned IPA，选择成功的运行记录，在 Artifacts 中直接下载 `StarCard-3.2.1-14-unsigned.ipa`，无需解压。构建产物保留 14 天，也可以用 Run workflow 再次生成。私有仓库使用 GitHub 的 macOS 构建额度。
 
 在装有 Xcode 16 或更高版本及 iOS SDK 的 Mac 上，也可以进入 StarCard 子目录后运行 `bash build-ipa.sh`，输出为 `dist/StarCard-3.2.1-14-unsigned.ipa`。
 
