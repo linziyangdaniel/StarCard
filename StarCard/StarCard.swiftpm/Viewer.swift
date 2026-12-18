@@ -27,10 +27,10 @@ private final class GlassPlate: UIView {
         if #available(iOS 26.0, *) {
             effect = UIGlassEffect(style: .regular)
         } else {
-            effect = UIBlurEffect(style: .systemMaterialDark)
+            effect = UIBlurEffect(style: .systemMaterial)
         }
         #else
-        effect = UIBlurEffect(style: .systemMaterialDark)
+        effect = UIBlurEffect(style: .systemMaterial)
         #endif
         material = UIVisualEffectView(effect: effect)
         super.init(frame: .zero)
@@ -158,8 +158,7 @@ final class PhotoController: UIViewController, UIScrollViewDelegate {
     }
     override func viewDidLoad() {
         super.viewDidLoad()
-        overrideUserInterfaceStyle = .dark
-        view.backgroundColor = .black
+        view.backgroundColor = .systemBackground
         let events: [Notification.Name] = [UIWindow.didBecomeKeyNotification, UIWindow.didResignKeyNotification,
             UIScene.didActivateNotification, UIScene.willDeactivateNotification,
             .GCKeyboardDidConnect, .GCKeyboardDidDisconnect]
@@ -198,7 +197,7 @@ final class PhotoController: UIViewController, UIScrollViewDelegate {
         summary.font = .monospacedDigitSystemFont(ofSize: 13,weight: .medium)
         for label in [name,count,summary] {
             label.textAlignment = .center
-            label.textColor = .white
+            label.textColor = .label
             label.isUserInteractionEnabled = false
             if label === summary { dock.addSubview(label) } else { titlePlate.addSubview(label) }
         }
@@ -210,7 +209,7 @@ final class PhotoController: UIViewController, UIScrollViewDelegate {
     }
     private func install(_ button: UIButton, in host: UIView, image: String?, label: String, action: Selector?) {
         if let image { button.setImage(UIImage(systemName: image, withConfiguration: symbol), for: .normal) }
-        button.tintColor = .white
+        button.tintColor = .label
         button.accessibilityLabel = label
         if let action { button.addTarget(self, action: action, for: .touchUpInside) }
         host.addSubview(button)
@@ -342,13 +341,13 @@ final class PhotoController: UIViewController, UIScrollViewDelegate {
             let lit = n > 0 && n <= value
             star.setImage(UIImage(systemName: n == 0 ? "xmark.circle" : lit ? "star.fill" : "star",
                                   withConfiguration: symbol), for: .normal)
-            star.tintColor = lit ? .systemOrange : .white
+            star.tintColor = lit ? .systemOrange : .label
             star.isEnabled = model.progress == nil && first.stars != -3
         }
         summary.text = model.catalog.summary(first)
         status.isHidden = model.saveStatus.isEmpty
         status.setTitle(model.saveStatus + (model.saveError ? " · 详情" : ""), for: .normal)
-        status.tintColor = model.saveError ? .systemOrange : .white
+        status.tintColor = model.saveError ? .systemOrange : .label
         status.isUserInteractionEnabled = model.saveError
         if size.width > 0 { layoutControls() }
     }

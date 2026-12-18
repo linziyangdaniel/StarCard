@@ -18,7 +18,7 @@ final class PhotoPage: UIScrollView, UIScrollViewDelegate {
         delegate = self
         contentInsetAdjustmentBehavior = .never
         allowsKeyboardScrolling = false
-        backgroundColor = .black
+        backgroundColor = .systemBackground
         showsHorizontalScrollIndicator = false
         showsVerticalScrollIndicator = false
         minimumZoomScale = 1

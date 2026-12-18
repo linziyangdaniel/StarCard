@@ -20,7 +20,7 @@ struct PreviewImage: View {
 
     var body: some View {
         ZStack {
-            Color.black.opacity(0.48)
+            Color(uiColor: .tertiarySystemFill)
             if let thumbnail {
                 Image(uiImage: thumbnail).resizable().scaledToFit()
             } else if finished {
@@ -90,7 +90,7 @@ struct PhotoTile: View {
         .background(panel)
         .clipShape(RoundedRectangle(cornerRadius: 15))
         .overlay {
-            RoundedRectangle(cornerRadius: 15).strokeBorder(selected ? amber : .white.opacity(0.08), lineWidth: selected ? 2 : 1)
+            RoundedRectangle(cornerRadius: 15).strokeBorder(selected ? amber : Color(uiColor: .separator), lineWidth: selected ? 2 : 1)
                 .allowsHitTesting(false)
         }
     }
