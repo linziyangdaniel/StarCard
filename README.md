@@ -1,0 +1,13 @@
+# 星选 StarCard 3.2.1
+
+适用于 iOS 和 iPadOS 17.0 或更高版本。原工程和测试样片说明见 [README.txt](StarCard/README.txt)。
+
+## 生成未签名 IPA
+
+将本目录（含隐藏的 `.github/workflows/unsigned.yml`）推送到私有仓库的 main 分支。打开 Actions → Build StarCard unsigned IPA，选择成功的运行记录，在 Artifacts 下载并解压 StarCard-3.2.1-unsigned。构建产物保留 14 天，也可以用 Run workflow 再次生成。私有仓库使用 GitHub 的 macOS 构建额度。
+
+在装有 Xcode 16 或更高版本及 iOS SDK 的 Mac 上，也可以进入 StarCard 子目录后运行 `bash build-ipa.sh`，输出为 `dist/StarCard-3.2.1-unsigned.ipa`。
+
+脚本使用 Xcode 的 Swift 编译器编译 arm64 真机版本，保留 app.starcard.localpicker 和照片添加权限。原工程只指定了 Playgrounds 占位图标，命令行构建不包含自定义图标。安装前需自行签名。
+
+**请先用样片测试。** 评分和同步会直接改写所选目录中的原文件，可能同时改写配对的 RAW 和 JPG，没有自动备份或撤销功能。

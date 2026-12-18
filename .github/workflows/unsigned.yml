@@ -1,0 +1,25 @@
+name: Build StarCard unsigned IPA
+on:
+  push:
+    branches: [main]
+    paths: ["StarCard/**", ".github/workflows/unsigned.yml"]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: macos-15
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Compile for iPhone and iPad and verify unsigned IPA
+        working-directory: StarCard
+        run: bash build-ipa.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: StarCard-3.2.1-unsigned
+          path: StarCard/dist/*.ipa
+          if-no-files-found: error
+          retention-days: 14

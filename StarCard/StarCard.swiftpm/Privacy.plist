@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+<key>NSPhotoLibraryAddUsageDescription</key>
+<string>将你勾选的 SD 卡原片添加到系统照片。无需读取已有图库。</string>
+</dict></plist>

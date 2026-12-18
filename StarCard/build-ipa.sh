@@ -1,0 +1,56 @@
+#!/bin/bash
+set -euo pipefail
+cd "$(dirname "$0")"
+out="$PWD/dist"
+mkdir -p "$out"
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+app="$work/Payload/StarCard.app"
+mkdir -p "$app"
+
+# This Playgrounds app has no external packages or bundled resources.
+sources=()
+for src in StarCard.swiftpm/*.swift; do
+  if [[ "$src" != */Package.swift ]]; then sources+=("$src"); fi
+done
+xcodebuild -version
+sdk=$(xcrun --sdk iphoneos --show-sdk-path)
+xcrun --sdk iphoneos swiftc -sdk "$sdk" -target arm64-apple-ios17.0 \
+  -swift-version 5 -O -whole-module-optimization -parse-as-library \
+  -module-name AppModule \
+  "${sources[@]}" -o "$app/StarCard"
+
+python3 - "$app/Info.plist" <<'PY'
+import plistlib, sys
+from pathlib import Path
+src = Path('StarCard.swiftpm')
+info = plistlib.loads((src / 'Privacy.plist').read_bytes())
+orient = ['UIInterfaceOrientation' + x for x in ('Portrait','LandscapeLeft','LandscapeRight')]
+info.update({
+    'CFBundleExecutable':'StarCard', 'CFBundleName':'StarCard',
+    'CFBundleIdentifier':'app.starcard.localpicker',
+    'CFBundleShortVersionString':'3.2.1', 'CFBundleVersion':'9',
+    'CFBundleInfoDictionaryVersion':'6.0', 'CFBundlePackageType':'APPL',
+    'CFBundleDevelopmentRegion':'zh_CN', 'CFBundleSupportedPlatforms':['iPhoneOS'],
+    'MinimumOSVersion':'17.0', 'LSRequiresIPhoneOS':True, 'UIDeviceFamily':[1,2],
+    'UISupportedInterfaceOrientations':orient,
+    'UISupportedInterfaceOrientations~ipad':orient+['UIInterfaceOrientationPortraitUpsideDown'],
+    'UILaunchScreen':{}, 'UIApplicationSceneManifest':{'UIApplicationSupportsMultipleScenes':True}
+})
+Path(sys.argv[1]).write_bytes(plistlib.dumps(info, fmt=plistlib.FMT_BINARY))
+PY
+plutil -lint "$app/Info.plist"
+test -x "$app/StarCard"
+xcrun lipo "$app/StarCard" -verify_arch arm64
+xcrun vtool -show-build "$app/StarCard" | grep -E 'platform +IOS$'
+if codesign -d "$app/StarCard" 2>/dev/null; then
+  codesign --remove-signature "$app/StarCard"
+fi
+xcrun otool -l "$app/StarCard" > "$work/commands"
+if grep -q LC_CODE_SIGNATURE "$work/commands"; then exit 1; fi
+test ! -e "$app/_CodeSignature"
+test ! -e "$app/embedded.mobileprovision"
+ipa=StarCard-3.2.1-unsigned.ipa
+(cd "$work" && zip -qr "$ipa" Payload && unzip -t "$ipa")
+mv "$work/$ipa" "$out/$ipa"
+shasum -a 256 "$out/$ipa"
