@@ -8,10 +8,10 @@ permissions:
   contents: read
 jobs:
   build:
-    runs-on: macos-15
+    runs-on: macos-26
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
         with:
           persist-credentials: false
       - name: Test flat copies and batch naming
@@ -28,3 +28,20 @@ jobs:
           path: StarCard/dist/*.ipa
           if-no-files-found: error
           retention-days: 14
+  preview:
+    if: contains(github.event.head_commit.message, '[preview]')
+    runs-on: macos-26
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Capture copy sheet on iPhone and iPad
+        working-directory: StarCard
+        run: bash tests/preview.sh
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: CopyPreviews
+          path: StarCard/previews/*.png
+          retention-days: 3

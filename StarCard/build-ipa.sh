@@ -14,6 +14,9 @@ for src in StarCard.swiftpm/*.swift; do
   if [[ "$src" != */Package.swift ]]; then sources+=("$src"); fi
 done
 xcodebuild -version
+sdkVersion=$(xcrun --sdk iphoneos --show-sdk-version)
+echo "iPhoneOS SDK $sdkVersion"
+if (( ${sdkVersion%%.*} < 26 )); then echo 'Use Xcode 26 or newer for Liquid Glass.' >&2; exit 1; fi
 sdk=$(xcrun --sdk iphoneos --show-sdk-path)
 xcrun --sdk iphoneos swiftc -sdk "$sdk" -target arm64-apple-ios17.0 \
   -swift-version 5 -O -whole-module-optimization -parse-as-library \
@@ -41,7 +44,7 @@ info.update({
     'CFBundleDisplayName':'StarCard', 'CFBundleSignature':'????',
     'DTPlatformName':'iphoneos', 'UIRequiredDeviceCapabilities':['arm64'],
     'CFBundleIdentifier':'app.starcard.localpicker',
-    'CFBundleShortVersionString':'3.3.0', 'CFBundleVersion':'16',
+    'CFBundleShortVersionString':'3.3.1', 'CFBundleVersion':'17',
     'CFBundleInfoDictionaryVersion':'6.0', 'CFBundlePackageType':'APPL',
     'CFBundleDevelopmentRegion':'zh_CN', 'CFBundleSupportedPlatforms':['iPhoneOS'],
     'MinimumOSVersion':'17.0', 'LSRequiresIPhoneOS':True, 'UIDeviceFamily':[1,2],

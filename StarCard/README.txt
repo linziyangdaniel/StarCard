@@ -1,4 +1,4 @@
-星选 StarCard 3.3.0 · iPad 源码工程
+星选 StarCard 3.3.1 · iPad 源码工程
 
 多品牌 RAW 与 DNG
 • 保留原有键盘快捷键和 Bundle ID。沿用自己的签名设置重新构建、安装，若上次改过 Bundle ID，请填回自己的值。压缩包内是 .swiftpm 工程。
