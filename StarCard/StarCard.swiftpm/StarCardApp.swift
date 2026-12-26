@@ -136,6 +136,8 @@ struct CardView: View {
     @StateObject private var places = Locations()
     @State private var picker = false
     @State private var isExport = false
+    @State private var copyRequest: CopyRequest?
+    @State private var pendingCopy: (() -> Void)?
     @State private var replaceID: UUID?
     @State private var confirm = false
     @State private var preview: PreviewSet?
@@ -160,7 +162,12 @@ struct CardView: View {
         .fileImporter(isPresented: $picker, allowedContentTypes: [.folder]) { result in
             switch result {
             case .success(let url):
-                if isExport { model.transfer(to: url) }
+                if isExport {
+                    if let root = model.root {
+                        copyRequest = CopyRequest(folder: FolderAccess(url), source: root.url,
+                                                  selection: model.selected, catalog: model.catalog)
+                    }
+                }
                 else {
                     places.add(url, replacing: replaceID)
                     let dcim = url.appendingPathComponent("DCIM", isDirectory: true)
@@ -181,10 +188,19 @@ struct CardView: View {
         } message: { Text(model.notice ?? "") }
         .alert("添加 \(model.newSelections.count) 个文件到「照片」？", isPresented: $confirm) {
             Button("取消", role: .cancel) {}
-            Button("添加原片") { model.transfer(to: nil) }
+            Button("添加原片") { model.importPhotos() }
         } message: { Text("RAW 和 JPG 分开导入。本次打开期间已成功导入的路径会跳过，不检查系统图库。") }
         .fullScreenCover(item: $preview) { set in Viewer(model: model, pages: set, close: { preview = nil }).ignoresSafeArea() }
         .sheet(isPresented: $model.showLog) { ReportView(model: model) }
+        .sheet(item: $copyRequest, onDismiss: {
+            let start = pendingCopy
+            pendingCopy = nil
+            start?()
+        }) { request in
+            CopyOptions(request: request) { items in
+                pendingCopy = { model.transfer(items, destination: request.folder) }
+            }
+        }
         .sheet(isPresented: $help) { instructions }
         .onChange(of: model.merge) { _, _ in model.chosen.removeAll() }
         .onChange(of: model.kind) { _, _ in model.chosen.removeAll() }
@@ -457,6 +473,9 @@ struct CardView: View {
                 Section("合并与导入") {
                     Text("默认将同一目录、同一主文件名的一份 RAW 和一份 JPG 合并，优先用 JPG 预览。重名不明确时分开显示。合并后按较高星级筛选，卡片列出两份原片实际星级。")
                     Text("点图全屏预览，点左上角勾选。合并选中会导入两份文件。选择 RAW 或 JPG 筛选可单独导入该格式。顶部星级可多选。")
+                }
+                Section("拷贝与批量重命名") {
+                    Text("勾选照片，点「存到文件夹」并选择目标位置。文件直接存入所选目录，不复制原路径。可开启「批量重命名」预览编号，确认后只改副本名。同组 RAW 和 JPG 共用编号，已有文件不会被覆盖。")
                 }
                 Section("RAW 格式") {
                     Text("佳能 CR2、CR3 · 尼康 NEF、NRW · 索尼 ARW、SR2、SRF · 松下 RW2 · 徕卡 RWL · 富士 RAF · 奥林巴斯和 OM SYSTEM ORF · 宾得 PEF · 三星 SRW · 哈苏 3FR、FFF · 通用 DNG")

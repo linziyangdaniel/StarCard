@@ -97,13 +97,12 @@ enum Output {
     }
 
     static func add(_ frame: Frame) async throws {
-        try SourceCheck.validate(frame)
         let fm = FileManager.default
         let scratch = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
         try fm.createDirectory(at: scratch, withIntermediateDirectories: true)
         defer { try? fm.removeItem(at: scratch) }
         let tmp = scratch.appendingPathComponent(frame.url.lastPathComponent)
-        try verifiedCopy(frame, to: tmp)
+        try FilePlan.copy(NamedPhoto(frame: frame, name: frame.url.lastPathComponent), into: scratch)
         try await PHPhotoLibrary.shared().performChanges {
             let request = PHAssetCreationRequest.forAsset()
             let options = PHAssetResourceCreationOptions()
@@ -111,40 +110,6 @@ enum Output {
             options.shouldMoveFile = false
             request.addResource(with: .photo, fileURL: tmp, options: options)
         }
-    }
-
-    static func verifiedCopy(_ frame: Frame, to url: URL) throws {
-        let fm = FileManager.default
-        try fm.copyItem(at: frame.url, to: url)
-        guard let size = try url.resourceValues(forKeys: [.fileSizeKey]).fileSize,
-              Int64(size) == frame.bytes else {
-            try? fm.removeItem(at: url)
-            throw CardError.verify
-        }
-    }
-
-    static func newFolder(in dest: URL, root: URL) throws -> URL {
-        let a = root.resolvingSymlinksInPath().standardizedFileURL.path.lowercased()
-        let b = dest.resolvingSymlinksInPath().standardizedFileURL.path.lowercased()
-        guard b != a, !b.hasPrefix(a + "/") else { throw CardError.same }
-        let stamp = DateFormatter()
-        stamp.locale = Locale(identifier: "en_US_POSIX")
-        stamp.dateFormat = "yyyyMMdd-HHmmss"
-        let name = "StarCard-" + stamp.string(from: Date()) + "-" + String(UUID().uuidString.prefix(4))
-        let sub = dest.appendingPathComponent(name, isDirectory: true)
-        try FileManager.default.createDirectory(at: sub, withIntermediateDirectories: false)
-        return sub
-    }
-
-    static func copy(_ frame: Frame, into dir: URL) throws {
-        try SourceCheck.validate(frame)
-        let parts = frame.relative.split(separator: "/")
-        guard !parts.isEmpty, !parts.contains(".."), !parts.contains(".") else { throw CardError.invalidPath }
-        var folder = dir
-        for part in parts.dropLast() { folder.appendPathComponent(String(part), isDirectory: true) }
-        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        let dest = folder.appendingPathComponent(frame.url.lastPathComponent)
-        try verifiedCopy(frame, to: dest)
     }
 }
 

@@ -239,42 +239,50 @@ final class Session: ObservableObject {
         UIApplication.shared.isIdleTimerDisabled = false
     }
 
-    func transfer(to folder: URL?) {
-        guard !busy, let source = root else { return }
+    func importPhotos() {
+        let items = newSelections.map { NamedPhoto(frame: $0, name: $0.url.lastPathComponent) }
+        transfer(items, destination: nil)
+    }
+
+    func transfer(_ items: [NamedPhoto], destination: FolderAccess?) {
+        guard !busy, root != nil, !items.isEmpty else { return }
         saveStatus = ""
-        let photos = folder == nil
-        let list = photos ? newSelections : selected
-        guard !list.isEmpty else { return }
-        let destination = folder.map { FolderAccess($0) }
+        let photos = destination == nil
         let id = begin(photos ? "准备添加原片" : "准备复制")
         running = Task.detached(priority: .userInitiated) { [self] in
             defer { withExtendedLifetime(destination) {} }
-            do {
-                var target: URL?
-                if let dest = destination {
-                    target = try Output.newFolder(in: dest.url, root: source.url)
-                } else {
-                    try await Output.ensureAccess()
-                }
-                var report = RunLog(title: "")
-                var count = 0
-                for frame in list {
-                    if Task.isCancelled { break }
-                    await self.tick(id, frame.url.lastPathComponent, count, list.count)
-                    do {
-                        if let target { try Output.copy(frame, into: target) }
-                        else { try await Output.add(frame) }
-                        report.saved.insert(frame.id)
-                    } catch {
-                        report.lines.append(frame.relative + "  " + error.localizedDescription)
+            if photos {
+                do { try await Output.ensureAccess() }
+                catch { await self.failed(error); return }
+            }
+            var report = RunLog(title: "")
+            var count = 0
+            var mappings = [String]()
+            for item in items {
+                if Task.isCancelled { break }
+                await self.tick(id, item.name, count, items.count)
+                do {
+                    if let destination {
+                        try FilePlan.copy(item, into: destination.url)
+                        if item.name != item.frame.url.lastPathComponent {
+                            mappings.append(item.frame.relative + " → " + item.name)
+                        }
+                    } else {
+                        try await Output.add(item.frame)
                     }
-                    count += 1
+                    report.saved.insert(item.id)
+                } catch {
+                    report.lines.append(item.frame.relative + "  " + error.localizedDescription)
                 }
-                let action = photos ? "已添加到照片" : "已复制"
-                report.title = "\(action) \(report.saved.count) 个 · 失败 \(report.lines.count) 个 · 未处理 \(list.count-count) 个"
-                if let target { report.lines.insert("新文件夹  " + target.lastPathComponent, at: 0) }
-                await self.finished(report, photos: photos)
-            } catch { await self.failed(error) }
+                count += 1
+            }
+            let action = photos ? "已添加到照片" : "已复制"
+            report.title = "\(action) \(report.saved.count) 个 · 失败 \(report.lines.count) 个 · 未处理 \(items.count-count) 个"
+            if let destination {
+                report.lines.insert("目标文件夹  " + destination.url.lastPathComponent, at: 0)
+                report.lines.append(contentsOf: mappings)
+            }
+            await self.finished(report, photos: photos)
         }
     }
     func finished(_ result: RunLog, photos: Bool) {
