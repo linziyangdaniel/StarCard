@@ -2,10 +2,23 @@ import SwiftUI
 
 struct CopyRequest: Identifiable {
     let id = UUID()
-    let folder: FolderAccess
-    let source: URL
+    enum Destination {
+        case folder(FolderAccess, source: URL)
+        case lightroom
+    }
+    let destination: Destination
     let selection: [Frame]
     let catalog: Catalog
+
+    var isLightroom: Bool {
+        if case .lightroom = destination { return true }
+        return false
+    }
+}
+
+private struct PlanKey: Equatable {
+    let rule: NamingRule?
+    let format: ShareFormat?
 }
 
 private struct DirectorySnapshot {
@@ -15,7 +28,7 @@ private struct DirectorySnapshot {
 
 struct CopyOptions: View {
     let request: CopyRequest
-    let onCopy: ([NamedPhoto]) -> Void
+    var onCopy: (([NamedPhoto], FolderAccess) -> Void)? = nil
     @Environment(\.dismiss) private var dismiss
     @State var rename = false
     private enum Field { case prefix, start }
@@ -24,10 +37,23 @@ struct CopyOptions: View {
     @State private var directory: DirectorySnapshot?
     @State private var items = [NamedPhoto]()
     @State private var error: String?
-    @State private var plannedRule: NamingRule?
+    @State private var planned: PlanKey?
+    @State private var format: ShareFormat?
+    @State private var batch: ShareBatch?
+    @State private var preparation: Task<Void, Never>?
+    @State private var copied = 0
+    @State private var shareError: String?
+    private var working: Bool { preparation != nil || batch != nil }
+    private var selectedFormat: ShareFormat {
+        format ?? (request.selection.contains(where: { $0.raw }) ? .raw : .jpeg)
+    }
+    private var key: PlanKey {
+        PlanKey(rule: activeRule, format: request.isLightroom ? selectedFormat : nil)
+    }
+    private var actionTitle: String { request.isLightroom ? "分享" : "开始拷贝" }
     private var activeRule: NamingRule? { rename ? rule : nil }
     private var ready: Bool {
-        !items.isEmpty && plannedRule == activeRule && error == nil
+        !items.isEmpty && planned == key && error == nil && !working
     }
 
     var body: some View {
@@ -39,12 +65,25 @@ struct CopyOptions: View {
             }
             .formStyle(.grouped)
             .scrollDismissesKeyboard(.interactively)
-            .navigationTitle("拷贝选项")
+            .navigationTitle(request.isLightroom ? "导入 Lightroom" : "拷贝选项")
             .navigationBarTitleDisplayMode(.inline)
+            .disabled(working)
+            .overlay {
+                if preparation != nil {
+                    VStack(spacing: 14) {
+                        Text("正在准备原片").font(.headline)
+                        ProgressView(value: Double(copied), total: Double(items.count))
+                        Text("\(copied) / \(items.count)").monospacedDigit()
+                        Button("停止") { preparation?.cancel() }
+                    }
+                    .padding(24).frame(maxWidth: 300)
+                    .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 28))
+                }
+            }
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("取消", systemImage: "xmark") { dismiss() }
-                        .labelStyle(.iconOnly)
+                        .labelStyle(.iconOnly).disabled(working)
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     copyButton.disabled(!ready)
@@ -58,13 +97,31 @@ struct CopyOptions: View {
             }
         }
         .modifier(CopySheetCorners())
-        .task(id: activeRule) { await preview(activeRule) }
+        .interactiveDismissDisabled(working)
+        .background {
+            if let batch {
+                SharePresenter(batch: batch) { completed, failure in
+                    self.batch = nil
+                    if let failure {
+                        shareError = failure.localizedDescription
+                    } else if completed {
+                        dismiss()
+                    }
+                }
+            }
+        }
+        .alert("无法分享", isPresented: Binding(get: { shareError != nil },
+                                            set: { if !$0 { shareError = nil } })) {
+            Button("好") { shareError = nil }
+        } message: { Text(shareError ?? "") }
+        .task(id: key) { await preview(key) }
+        .onDisappear { preparation?.cancel() }
     }
 
     @ViewBuilder private var copyButton: some View {
         #if compiler(>=6.2)
         if #available(iOS 26, *) {
-            Button("开始拷贝", action: startCopy)
+            Button(actionTitle, action: startCopy)
                 .buttonStyle(.glassProminent)
                 .buttonBorderShape(.capsule)
         } else {
@@ -76,7 +133,7 @@ struct CopyOptions: View {
     }
 
     private var standardButton: some View {
-        Button("开始拷贝", action: startCopy)
+        Button(actionTitle, action: startCopy)
             .buttonStyle(.borderedProminent)
             .buttonBorderShape(.capsule)
     }
@@ -84,26 +141,57 @@ struct CopyOptions: View {
     private func startCopy() {
         guard ready else { return }
         focused = nil
-        onCopy(items)
-        dismiss()
+        switch request.destination {
+        case .folder(let folder, _):
+            onCopy?(items, folder)
+            dismiss()
+        case .lightroom:
+            let files = items
+            copied = 0
+            preparation = Task { @MainActor in
+                defer { preparation = nil }
+                do {
+                    let prepared = try await ShareBatch.prepare(files) { count in
+                        await MainActor.run { copied = count }
+                    }
+                    try Task.checkCancellation()
+                    batch = prepared
+                } catch is CancellationError {
+                    // The user can adjust the selection and retry.
+                } catch {
+                    shareError = error.localizedDescription
+                }
+            }
+        }
     }
 
     private var destination: some View {
         Section {
-            Label {
-                VStack(alignment: .leading, spacing: 3) {
-                    Text("存到文件夹").font(.subheadline).foregroundStyle(.secondary)
-                    Text(request.folder.url.lastPathComponent).font(.headline)
-                        .lineLimit(2).truncationMode(.middle)
+            switch request.destination {
+            case .folder(let folder, _):
+                Label {
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text("存到文件夹").font(.subheadline).foregroundStyle(.secondary)
+                        Text(folder.url.lastPathComponent).font(.headline)
+                            .lineLimit(2).truncationMode(.middle)
+                    }
+                } icon: {
+                    Image(systemName: "folder.fill").foregroundStyle(.tint)
                 }
-            } icon: {
-                Image(systemName: "folder.fill").foregroundStyle(.tint)
+            case .lightroom:
+                Picker("发送格式", selection: Binding(get: { selectedFormat }, set: { format = $0 })) {
+                    ForEach(ShareFormat.allCases, id: \.self) { option in
+                        Text(option.rawValue).tag(option)
+                    }
+                }.pickerStyle(.segmented)
             }
             Toggle(isOn: $rename) {
                 Label("批量重命名", systemImage: "pencil.line")
             }
         } footer: {
-            if !rename {
+            if request.isLightroom {
+                Text("点「分享」后选择 Lightroom。原片会临时复制到本机，无需导入系统相册。")
+            } else if !rename {
                 Text("直接存入所选文件夹。同名文件自动添加 _2、_3 等后缀。")
             }
         }
@@ -140,6 +228,8 @@ struct CopyOptions: View {
         } footer: {
             if let message = rule.error {
                 Label(message, systemImage: "exclamationmark.circle").foregroundStyle(.red)
+            } else if request.isLightroom {
+                Text("仅重命名发送的副本。同组 RAW 和 JPG 共用编号。")
             } else {
                 Text("仅重命名副本。配对的 RAW 和 JPG 共用编号，自动跳过已用名称。")
             }
@@ -151,7 +241,9 @@ struct CopyOptions: View {
             if activeRule?.error == nil {
                 Label(error, systemImage: "exclamationmark.triangle").foregroundStyle(.red)
             }
-        } else if ready {
+        } else if planned == key && items.isEmpty {
+            Label("所选照片中没有这个格式，请切换发送格式。", systemImage: "info.circle")
+        } else if planned == key {
             Section {
                 ForEach(items) { item in
                     VStack(alignment: .leading, spacing: 5) {
@@ -170,14 +262,16 @@ struct CopyOptions: View {
                     .accessibilityElement(children: .combine)
                 }
             } header: {
-                Text("文件名预览 · \(items.count) 个文件")
+                Text("文件名预览 · \(items.count) 个文件 · \(ByteCountFormatter.string(fromByteCount: items.reduce(0) { $0 + $1.frame.bytes }, countStyle: .file))")
             }
         } else {
             ProgressView("正在检查文件名…").frame(maxWidth: .infinity)
         }
     }
 
-    @MainActor private func preview(_ naming: NamingRule?) async {
+    @MainActor private func preview(_ plan: PlanKey) async {
+        let naming = plan.rule
+        planned = nil
         items = []
         error = naming?.error
         guard error == nil else { return }
@@ -185,7 +279,13 @@ struct CopyOptions: View {
             if directory == nil {
                 let request = request
                 let snapshot = try await Task.detached(priority: .userInitiated) {
-                    let existing = try FilePlan.existing(in: request.folder.url, source: request.source)
+                    let existing: Set<String>
+                    switch request.destination {
+                    case .folder(let folder, let source):
+                        existing = try FilePlan.existing(in: folder.url, source: source)
+                    case .lightroom:
+                        existing = []
+                    }
                     return DirectorySnapshot(groups: FilePlan.groups(request.selection, catalog: request.catalog),
                                              occupied: existing)
                 }.value
@@ -194,13 +294,19 @@ struct CopyOptions: View {
             }
             guard let directory else { return }
             let job = Task.detached(priority: .userInitiated) {
-                try FilePlan.make(groups: directory.groups, occupied: directory.occupied, rule: naming)
+                let filtered = plan.format?.groups(from: directory.groups) ?? directory.groups
+                return try FilePlan.make(groups: filtered, occupied: directory.occupied, rule: naming)
             }
             let result = try await withTaskCancellationHandler(operation: { try await job.value },
                                                                 onCancel: { job.cancel() })
             try Task.checkCancellation()
-            plannedRule = naming
+            planned = plan
             items = result
+            #if SHARE_PREVIEW
+            // Simulator-only host captures the options and the actual system share sheet.
+            try await Task.sleep(for: .seconds(9))
+            startCopy()
+            #endif
         } catch let issue {
             if !Task.isCancelled { error = issue.localizedDescription }
         }

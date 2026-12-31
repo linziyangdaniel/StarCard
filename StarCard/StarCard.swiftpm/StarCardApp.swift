@@ -164,7 +164,7 @@ struct CardView: View {
             case .success(let url):
                 if isExport {
                     if let root = model.root {
-                        copyRequest = CopyRequest(folder: FolderAccess(url), source: root.url,
+                        copyRequest = CopyRequest(destination: .folder(FolderAccess(url), source: root.url),
                                                   selection: model.selected, catalog: model.catalog)
                     }
                 }
@@ -197,8 +197,8 @@ struct CardView: View {
             pendingCopy = nil
             start?()
         }) { request in
-            CopyOptions(request: request) { items in
-                pendingCopy = { model.transfer(items, destination: request.folder) }
+            CopyOptions(request: request) { items, folder in
+                pendingCopy = { model.transfer(items, destination: folder) }
             }
         }
         .sheet(isPresented: $help) { instructions }
@@ -451,18 +451,35 @@ struct CardView: View {
     }
 
     var actionBar: some View {
-        HStack(spacing: 12) {
-            if !compact {
-                    Text(ByteCountFormatter.string(fromByteCount: model.selected.reduce(Int64(0)) { $0+$1.bytes }, countStyle: .file))
-                        .font(.subheadline.monospacedDigit()).foregroundStyle(.secondary)
-                }
-                Button { choose(true) } label: { Label("存到文件夹", systemImage: "folder") }
-                    .disabled(model.chosen.isEmpty)
-                Button { confirm = true } label: { Label("导入照片", systemImage: "photo.badge.plus") }
-                    .buttonStyle(.borderedProminent).disabled(model.newSelections.isEmpty)
-        }.font(.subheadline.weight(.semibold)).controlSize(.large)
-            .padding(.horizontal,16).padding(.vertical,9).floatingBar().padding(10)
-            .disabled(model.busy)
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 16) {
+                Text(ByteCountFormatter.string(fromByteCount: model.selected.reduce(Int64(0)) { $0+$1.bytes }, countStyle: .file))
+                    .monospacedDigit().foregroundStyle(.secondary)
+                exportButtons
+            }.fixedSize()
+            HStack(spacing: 14) { exportButtons }.fixedSize()
+            HStack(spacing: 14) { exportButtons }.labelStyle(.titleOnly).fixedSize()
+            HStack(spacing: 18) { exportButtons }.labelStyle(.iconOnly)
+        }
+        .font(.subheadline.weight(.semibold))
+        .padding(.horizontal,16).padding(.vertical,8).floatingBar().padding(10)
+        .disabled(model.busy)
+    }
+    @ViewBuilder private var exportButtons: some View {
+        Button { choose(true) } label: {
+            Label("存到文件夹", systemImage: "folder").frame(minWidth: 44, minHeight: 44)
+        }.disabled(model.chosen.isEmpty)
+        Button {
+            copyRequest = CopyRequest(destination: .lightroom, selection: model.selected, catalog: model.catalog)
+        } label: {
+            Label("导入 Lr", systemImage: "square.and.arrow.up").frame(minWidth: 44, minHeight: 44)
+        }
+        .accessibilityLabel("导入 Lightroom")
+        .disabled(model.chosen.isEmpty)
+        Button { confirm = true } label: {
+            Label("导入照片", systemImage: "photo.badge.plus")
+        }
+        .controlSize(.large).buttonStyle(.borderedProminent).disabled(model.newSelections.isEmpty)
     }
     var instructions: some View {
         NavigationStack {
@@ -476,6 +493,10 @@ struct CardView: View {
                 }
                 Section("拷贝与批量重命名") {
                     Text("勾选照片，点「存到文件夹」并选择目标位置。文件直接存入所选目录，不复制原路径。可开启「批量重命名」预览编号，确认后只改副本名。同组 RAW 和 JPG 共用编号，已有文件不会被覆盖。")
+                }
+                Section("导入 Lightroom") {
+                    Text("勾选后点「导入 Lr」，或在全屏预览的「…」中选择「导入 Lightroom」。选择发送格式，需要时开启批量重命名。核对文件名后点「分享」，再选 Lightroom。")
+                    Text("发送使用本机临时副本，不改原片。请预留足够空间，准备期间不要拔卡。是否导入成功请在 Lightroom 中核对。若未显示 Lightroom，可尝试减少张数，或先存到文件夹再从 Lightroom 导入。")
                 }
                 Section("RAW 格式") {
                     Text("佳能 CR2、CR3 · 尼康 NEF、NRW · 索尼 ARW、SR2、SRF · 松下 RW2 · 徕卡 RWL · 富士 RAF · 奥林巴斯和 OM SYSTEM ORF · 宾得 PEF · 三星 SRW · 哈苏 3FR、FFF · 通用 DNG")

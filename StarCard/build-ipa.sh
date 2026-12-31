@@ -44,7 +44,7 @@ info.update({
     'CFBundleDisplayName':'StarCard', 'CFBundleSignature':'????',
     'DTPlatformName':'iphoneos', 'UIRequiredDeviceCapabilities':['arm64'],
     'CFBundleIdentifier':'app.starcard.localpicker',
-    'CFBundleShortVersionString':'3.3.1', 'CFBundleVersion':'17',
+    'CFBundleShortVersionString':'3.4.0', 'CFBundleVersion':'18',
     'CFBundleInfoDictionaryVersion':'6.0', 'CFBundlePackageType':'APPL',
     'CFBundleDevelopmentRegion':'zh_CN', 'CFBundleSupportedPlatforms':['iPhoneOS'],
     'MinimumOSVersion':'17.0', 'LSRequiresIPhoneOS':True, 'UIDeviceFamily':[1,2],

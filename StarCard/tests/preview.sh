@@ -6,8 +6,8 @@ app="$work/Preview.app"
 mkdir -p "$app" previews
 sdk=$(xcrun --sdk iphonesimulator --show-sdk-path)
 xcrun --sdk iphonesimulator swiftc -sdk "$sdk" -target "$(uname -m)-apple-ios17.0-simulator" \
-  -swift-version 5 -parse-as-library -module-name Preview \
-  StarCard.swiftpm/{CopyOptions,FilePlan,Frame,Pairing,Library,Metadata,CardWriter}.swift tests/CopyPreview.swift -o "$app/Preview"
+  -swift-version 5 -parse-as-library -module-name Preview -D SHARE_PREVIEW \
+  StarCard.swiftpm/{CopyOptions,ShareBatch,SharePresenter,FilePlan,Frame,Pairing,Library,Metadata,CardWriter}.swift tests/CopyPreview.swift -o "$app/Preview"
 python3 - "$app/Info.plist" <<'PY'
 import sys,plistlib
 with open(sys.argv[1], 'wb') as f:
@@ -16,6 +16,7 @@ with open(sys.argv[1], 'wb') as f:
         CFBundleShortVersionString='1.0', UIDeviceFamily=[1,2], MinimumOSVersion='17.0',
         UILaunchScreen={}, UIApplicationSceneManifest={'UIApplicationSupportsMultipleScenes':True}), f)
 PY
+cp DNG-Test/PAIR_01.{JPG,DNG} "$app/"
 codesign --force --sign - "$app"
 xcrun simctl list devices available -j > "$work/devices.json"
 for device in iPhone iPad; do
@@ -36,5 +37,7 @@ PY
   xcrun simctl launch "$id" app.starcard.preview -AppleLanguages '(zh-Hans)' -AppleLocale zh_CN
   sleep 7
   xcrun simctl io "$id" screenshot "previews/$device.png"
+  sleep 9
+  xcrun simctl io "$id" screenshot "previews/$device-share.png"
   xcrun simctl shutdown "$id"
 done

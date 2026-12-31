@@ -2,7 +2,7 @@ import Foundation
 
 @main
 struct CopyTests {
-    static func main() throws {
+    static func main() async throws {
         let fm = FileManager.default
         let tmp = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
         defer { try? fm.removeItem(at: tmp) }
@@ -45,6 +45,46 @@ struct CopyTests {
         let names = try FilePlan.make(groups: groups, occupied: ["旅行_09"], rule: rule)
         precondition(names.map(\.name) == ["旅行_08.JPG","旅行_08.dng","旅行_10.JPG","旅行_11.dng"])
         for item in names { try FilePlan.copy(item, into: dst) }
+        let rawOnly = try FilePlan.make(groups: ShareFormat.raw.groups(from: groups), occupied: [], rule: rule)
+        precondition(rawOnly.map(\.name) == ["旅行_08.dng","旅行_09.dng"])
+        let jpegOnly = try FilePlan.make(groups: ShareFormat.jpeg.groups(from: groups), occupied: [], rule: nil)
+        precondition(jpegOnly.map(\.name) == ["IMG.JPG","IMG_2.JPG"])
+        precondition(ShareFormat.raw.groups(from: single).isEmpty)
+        let combined = try FilePlan.make(groups: ShareFormat.both.groups(from: groups), occupied: [], rule: rule)
+        precondition(combined.map(\.name) == ["旅行_08.JPG","旅行_08.dng","旅行_09.JPG","旅行_10.dng"])
+        let scratch = tmp.appendingPathComponent("scratch", isDirectory: true)
+        try fm.createDirectory(at: scratch, withIntermediateDirectories: true)
+        func checkScratch() throws {
+            let remaining = try fm.contentsOfDirectory(atPath: scratch.path)
+            precondition(remaining.isEmpty)
+        }
+        func checkShare() async throws {
+            let batch = try await ShareBatch.prepare(combined, in: scratch) { _ in }
+            precondition(batch.urls.map(\.lastPathComponent) == combined.map(\.name))
+            for (url,item) in zip(batch.urls,combined) {
+                let copy = try Data(contentsOf: url)
+                let source = try Data(contentsOf: item.frame.url)
+                precondition(copy == source && url != item.frame.url)
+            }
+        }
+        try await checkShare()
+        try checkScratch()
+        let cancelling = Task {
+            try await ShareBatch.prepare(combined, in: scratch) { count in
+                if count == 1 { withUnsafeCurrentTask { $0?.cancel() } }
+            }
+        }
+        do { _ = try await cancelling.value; fatalError("not cancelled") } catch is CancellationError {}
+        try checkScratch()
+        var stale = b
+        stale.bytes += 1
+        do {
+            _ = try await ShareBatch.prepare([combined[0], NamedPhoto(frame: stale, name: "changed.JPG")],
+                                             in: scratch) { _ in }
+            fatalError("stale source")
+        } catch CardError.changed {}
+        try checkScratch()
+        print("PASS: Lightroom formats, numbering, original bytes, cancellation and cleanup")
         let unchanged = try photos.map { try Data(contentsOf: $0.url) }
         precondition(orig == unchanged)
         let blocked = NamedPhoto(frame: a, name: "img.jpg")

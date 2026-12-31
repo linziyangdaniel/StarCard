@@ -181,7 +181,7 @@ final class PhotoController: UIViewController, UIScrollViewDelegate {
         install(previousButton, in: dock, image: "chevron.left", label: "上一张", action: #selector(goBack))
         install(nextButton, in: dock, image: "chevron.right", label: "下一张", action: #selector(goForward))
         install(sync, in: syncPlate, image: "arrow.up.arrow.down", label: "同步当前照片的星级", action: #selector(syncPair))
-        install(menu, in: syncPlate, image: "ellipsis", label: "同步规则", action: nil)
+        install(menu, in: syncPlate, image: "ellipsis", label: "同步规则和导入 Lightroom", action: nil)
         menu.showsMenuAsPrimaryAction = true
         install(variant, in: variantPlate, image: nil, label: "切换 RAW 和 JPG", action: #selector(changeVariant))
         variant.titleLabel?.font = .systemFont(ofSize: 14,weight: .semibold)
@@ -334,7 +334,11 @@ final class PhotoController: UIViewController, UIScrollViewDelegate {
                     self?.refresh()
                 }
             }
-            menu.menu = UIMenu(title: "同步规则", children: options)
+            let send = UIAction(title: "导入 Lightroom", image: UIImage(systemName: "square.and.arrow.up")) { [weak self] _ in
+                self?.sendToLightroom()
+            }
+            let rules = UIMenu(title: "同步规则", options: .displayInline, children: options)
+            menu.menu = UIMenu(children: [send, rules])
         }
         for star in stars {
             let n = star.tag
@@ -416,6 +420,16 @@ final class PhotoController: UIViewController, UIScrollViewDelegate {
         model.synchronize([f.id])
         refresh()
     }
+    private func sendToLightroom() {
+        guard let frame = active, !closed, !pager.isDragging, !model.busy, presentedViewController == nil else { return }
+        let request = CopyRequest(destination: .lightroom, selection: model.catalog.members(frame),
+                                  catalog: model.catalog)
+        let options = UIHostingController(rootView: CopyOptions(request: request))
+        options.modalPresentationStyle = .pageSheet
+        present(options, animated: true)
+        options.presentationController?.delegate = self
+    }
+
     @objc private func report() {
         guard presentedViewController == nil else { return }
         let details = UIHostingController(rootView: ReportView(model: model))
