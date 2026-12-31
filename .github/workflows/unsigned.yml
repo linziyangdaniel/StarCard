@@ -1,47 +1,43 @@
-name: Build StarCard unsigned IPA
-on:
-  push:
-    branches: [main]
-    paths: ["StarCard/**", ".github/workflows/unsigned.yml"]
-  workflow_dispatch:
+name: Publish tested StarCard 3.4.0 IPA
+on: workflow_dispatch
 permissions:
-  contents: read
+  actions: read
+  contents: write
 jobs:
-  build:
-    runs-on: macos-26-intel
-    timeout-minutes: 15
+  publish:
+    if: github.repository == 'linziyangdaniel/StarCard' && github.ref == 'refs/heads/release/3.4.0'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
     steps:
-      - uses: actions/checkout@v6
-        with:
-          persist-credentials: false
-      - name: Test copies, batch naming and share preparation
-        working-directory: StarCard
+      - name: Verify checksum and attach the tested IPA to v3.4.0
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: linziyangdaniel/StarCard
         run: |
-          swiftc StarCard.swiftpm/{Frame,Pairing,FilePlan,ShareBatch}.swift tests/CopyTests.swift -o "$RUNNER_TEMP/copy-tests"
-          "$RUNNER_TEMP/copy-tests"
-      - name: Compile for iPhone and iPad and verify unsigned IPA
-        working-directory: StarCard
-        run: bash build-ipa.sh
-      - uses: actions/upload-artifact@v7
-        with:
-          archive: false
-          path: StarCard/dist/*.ipa
-          if-no-files-found: error
-          retention-days: 14
-  preview:
-    if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[preview]')
-    runs-on: macos-26
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@v6
-        with:
-          persist-credentials: false
-      - name: Capture Lightroom options and system sharing on iPhone and iPad
-        working-directory: StarCard
-        run: bash tests/preview.sh
-      - uses: actions/upload-artifact@v7
-        if: always()
-        with:
-          name: CopyPreviews
-          path: StarCard/previews/*.png
-          retention-days: 3
+          set -euo pipefail
+          gh api repos/linziyangdaniel/StarCard/actions/artifacts/18351716312/zip > artifact
+          if unzip -Z1 artifact | grep -Fx 'StarCard.ipa'; then
+            unzip -p artifact StarCard.ipa > StarCard-3.4.0-unsigned.ipa
+          else
+            mv artifact StarCard-3.4.0-unsigned.ipa
+          fi
+          echo '6a324820e74deadbe6fdca956be75ea2678e280422a0ec8b4e23582e19ae63c3  StarCard-3.4.0-unsigned.ipa' | sha256sum -c -
+          cat > release.md <<'NOTES'
+          ### 导入 Lightroom 与批量重命名
+
+          - 在图库选片后点「导入 Lr」，或在全屏预览的「…」菜单中点「导入 Lightroom」。
+          - 可选仅 RAW、仅 JPG 或 RAW + JPG。有 RAW 时默认选中仅 RAW。
+          - 打开「批量重命名」即可设置前缀、起始编号和编号位数，预览新文件名。同组 RAW 和 JPG 共用编号，只重命名发送的副本，原文件保持不变。
+          - 点「分享」，在系统分享面板中选择 Lightroom。无需先存入系统相册，请为临时副本预留足够的本机空间。
+
+          ### 安装与验证
+
+          适用于 iOS / iPadOS 17 及以上系统。请直接下载下方的 `StarCard-3.4.0-unsigned.ipa`，自行签名后安装。
+
+          文件处理测试已通过。已在 iPhone 和 iPad 模拟器上验证重命名预览和系统分享面板。Lightroom 在真机上的接收和文件名保留情况尚未验证。
+
+          [构建与测试记录](https://github.com/linziyangdaniel/StarCard/actions/runs/53016573991)
+
+          SHA-256 `6a324820e74deadbe6fdca956be75ea2678e280422a0ec8b4e23582e19ae63c3`
+          NOTES
+          gh release create v3.4.0 --target 06cd5bb19ce32052bc34d4cc538300976c2bec79 --title 'StarCard 3.4.0（未签名 IPA）' --notes-file release.md StarCard-3.4.0-unsigned.ipa
