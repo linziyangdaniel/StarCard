@@ -304,7 +304,11 @@ struct CopyOptions: View {
             items = result
             #if SHARE_PREVIEW
             // Simulator-only host captures the options and the actual system share sheet.
-            try await Task.sleep(for: .seconds(9))
+            let scratch = FileManager.default.temporaryDirectory
+            try Data().write(to: scratch.appendingPathComponent("options-ready"))
+            while !FileManager.default.fileExists(atPath: scratch.appendingPathComponent("start-test").path) {
+                try await Task.sleep(for: .milliseconds(250))
+            }
             startCopy()
             #endif
         } catch let issue {

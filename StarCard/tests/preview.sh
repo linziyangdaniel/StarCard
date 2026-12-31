@@ -19,6 +19,15 @@ PY
 cp DNG-Test/PAIR_01.{JPG,DNG} "$app/"
 codesign --force --sign - "$app"
 xcrun simctl list devices available -j > "$work/devices.json"
+wait_for_view() {
+  for attempt in {1..75}; do
+    if [[ -f "$data/tmp/$1" ]]; then return 0; fi
+    sleep 1
+  done
+  echo "Timed out waiting for $1"
+  xcrun simctl io "$id" screenshot "previews/$device-error.png"
+  exit 1
+}
 for device in iPhone iPad; do
   id=$(python3 - "$work/devices.json" "$device" <<'PY'
 import json,sys
@@ -35,9 +44,13 @@ PY
   if [[ $device == iPad ]]; then style=dark; fi
   xcrun simctl ui "$id" appearance "$style"
   xcrun simctl launch "$id" app.starcard.preview -AppleLanguages '(zh-Hans)' -AppleLocale zh_CN
-  sleep 7
+  data=$(xcrun simctl get_app_container "$id" app.starcard.preview data)
+  wait_for_view options-ready
+  sleep 2
   xcrun simctl io "$id" screenshot "previews/$device.png"
-  sleep 9
+  touch "$data/tmp/start-test"
+  wait_for_view share-ready
+  sleep 3
   xcrun simctl io "$id" screenshot "previews/$device-share.png"
   xcrun simctl shutdown "$id"
 done

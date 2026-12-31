@@ -37,7 +37,12 @@ struct SharePresenter: UIViewControllerRepresentable {
             activity.completionWithItemsHandler = { [weak self, batch] _, completed, _, error in
                 withExtendedLifetime(batch) { self?.complete(completed, error) }
             }
-            present(activity, animated: true)
+            present(activity, animated: true) {
+                #if SHARE_PREVIEW
+                let scratch = FileManager.default.temporaryDirectory
+                try? Data().write(to: scratch.appendingPathComponent("share-ready"))
+                #endif
+            }
         }
         func presentationControllerDidDismiss(_ presentationController: UIPresentationController) {
             complete(false, nil)
